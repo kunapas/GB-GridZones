@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GB Grid Zones</title>
+<meta name="description" content="Enter a GB postcode to find its NESO Demand Flexibility Service zone and its DNO region. Unofficial community tool.">
+<!--__FAVICON__-->
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #ffffff;
+    --card: #ffffff;
+    --ink: #1f2933;
+    --ink-soft: #6b7280;
+    --line: #e5e7eb;
+    --field: #f6f7f9;
+    --blue: #0bb8f2;
+    --on-blue: #06283d;
+    --link: #0077a8;
+    --zone: #cdd2da;
+    --zone-edge: #ffffff;
+    --warn-bg: #fff7df;
+    --warn-ink: #5c4300;
+    --err-bg: #fdecea;
+    --err-ink: #8f1d1d;
+    --pin: #ea4335;
+    --pin-dot: #a50e0e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 32rem; margin: 0 auto; padding: 1.75rem 1rem 3rem; display: flex; flex-direction: column; gap: 1rem; }
+  header { display: flex; align-items: center; gap: 0.6rem; }
+  h1 { font-size: 1.5rem; font-weight: 700; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+  .tag {
+    margin-left: auto; flex: none;
+    font-size: 0.65rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.55rem;
+  }
+  .lede { margin: 0; color: var(--ink-soft); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; }
+  form { display: flex; flex-direction: column; gap: 0.5rem; }
+  label { font-weight: 600; }
+  .row { display: flex; gap: 0.5rem; }
+  input[type="text"] {
+    flex: 1; min-width: 0;
+    font: inherit; font-size: 1.125rem; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 0.65rem 0.8rem; color: var(--ink); background: var(--field);
+    border: 1.5px solid var(--line); border-radius: 10px;
+  }
+  input[type="text"]::placeholder { text-transform: none; letter-spacing: 0; color: var(--ink-soft); }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .primary { font-weight: 700; padding: 0.65rem 1.15rem; color: var(--on-blue); background: var(--blue); border-radius: 10px; }
+  .primary:disabled { opacity: 0.6; cursor: progress; }
+  input:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .hint { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
+  .hint.centre { text-align: center; margin-top: 0.2rem; }
+
+  .result { display: flex; align-items: center; gap: 1rem; }
+  .result + .result { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+  .badge {
+    flex: none; width: 5.25rem; height: 5.25rem; border-radius: 16px;
+    background: var(--blue); color: var(--on-blue);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 0.15rem;
+  }
+  .badge small { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  .badge strong { font-size: 2.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .badge span { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .result h2 { margin: 0 0 0.15rem; font-size: 1.1rem; font-weight: 700; line-height: 1.3; }
+  .result p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; }
+  .result p.covers { font-size: 0.84rem; margin-top: 0.25rem; }
+  .linkish { display: block; text-align: left; margin-top: 0.3rem; padding: 0; background: none; color: var(--link); font-size: 0.9rem; font-weight: 600; text-decoration: underline; text-underline-offset: 0.18em; }
+
+  .note { margin: 0.85rem 0 0; padding: 0.6rem 0.75rem; border-radius: 10px; font-size: 0.88rem; background: var(--warn-bg); color: var(--warn-ink); }
+  .error { margin: 0; padding: 0.7rem 0.8rem; border-radius: 10px; background: var(--err-bg); color: var(--err-ink); }
+
+  .toggle { display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.5rem; background: var(--field); border-radius: 12px; }
+  .toggle button { flex: 1; padding: 0.45rem 0.5rem; border-radius: 9px; background: transparent; color: var(--ink-soft); font-weight: 600; font-size: 0.92rem; }
+  .toggle button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(31, 41, 51, 0.08); }
+
+  .mapwrap { position: relative; overflow: hidden; border-radius: 12px; }
+  #map { width: 100%; height: auto; display: block; touch-action: pan-y; }
+  #map.zoomed { touch-action: none; cursor: grab; }
+  #map.dragging { cursor: grabbing; }
+  #map path { fill: var(--zone); stroke: var(--zone-edge); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  #map path.hit, #map path.hit-dno { fill: var(--blue); }
+  #map text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; font-weight: 600; fill: var(--ink-soft); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  #map text.hit { fill: var(--on-blue); font-weight: 700; }
+  #map tspan.letter { font-weight: 400; }
+  #map .pin path { fill: var(--pin); stroke: #ffffff; stroke-width: 1.5; vector-effect: none; }
+  #map .pin circle { fill: var(--pin-dot); }
+  .zoom { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+  .zoom button {
+    width: 2.4rem; height: 2.4rem; border-radius: 10px;
+    background: #ffffff; color: var(--ink); border: 1px solid var(--line);
+    font-size: 1.3rem; font-weight: 600; line-height: 1; box-shadow: 0 1px 2px rgba(31, 41, 51, 0.1);
+  }
+  .zoom button:disabled { color: #c3c8cf; cursor: default; }
+  .zoom button.reset { font-size: 0.68rem; }
+  .caption { margin: 0.4rem 0 0; font-size: 0.95rem; color: var(--ink-soft); text-align: center; }
+
+  details { font-size: 0.92rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin: 0.6rem 0 0; color: var(--ink-soft); }
+  footer { font-size: 0.78rem; color: var(--ink-soft); }
+  footer p { margin: 0 0 0.5rem; }
+  a { color: var(--link); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>GB Grid Zones</h1>
+    <span class="tag">Unofficial</span>
+  </header>
+  <p class="lede">NESO accepts Demand Flexibility Service bids zone by zone, but some energy apps like Axle use DNO (local electricity network) regions instead for dispatch. Enter a postcode to see your DFS &amp; DNO zones.</p>
+
+  <section class="card">
+    <form id="form" novalidate>
+      <label for="pc">Postcode</label>
+      <div class="row">
+        <input id="pc" name="pc" type="text" inputmode="text" autocomplete="postal-code" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="e.g. M1 1AE">
+        <button id="go" class="primary" type="submit">Find zone</button>
+      </div>
+      <p class="hint">A full postcode is most accurate. The first half on its own (such as M1) gives an approximate answer.</p>
+    </form>
+  </section>
+
+  <section class="card" id="out" aria-live="polite" hidden></section>
+
+  <section class="card" id="mapcard">
+    <div class="toggle" role="group" aria-label="Choose which map to show">
+      <button type="button" id="layer-dfs" aria-pressed="true">DFS Zones</button>
+      <button type="button" id="layer-dno" aria-pressed="false">DNO Regions</button>
+    </div>
+    <div class="mapwrap">
+      <svg id="map" role="img" aria-label="Map of Great Britain"></svg>
+      <div class="zoom">
+        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
+        <button type="button" id="zoom-reset" class="reset" aria-label="Reset zoom" hidden>Reset</button>
+      </div>
+    </div>
+    <p class="caption" id="caption"></p>
+    <p class="hint centre">Pinch or use + and &minus; to zoom, then drag to move.</p>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Why are there two different maps?</summary>
+      <p>NESO buys flexibility using its own 12 DFS zones. Your home is also in one of 14 DNO regions, the local electricity networks your meter is registered to, which some energy apps use when they dispatch an event. The two sets of boundaries do not line up, so a zone can span several DNO regions and the other way round.</p>
+      <p>DNO regions are numbered 10 to 23, and each also has a letter from A to P, which is how they are often referred to, for example in regional tariff names. The number is usually the first two digits of the long supply number (MPAN) on your electricity bill.</p>
+    </details>
+  </section>
+
+  <footer>
+    <p>Unofficial community tool, not affiliated with NESO, any network operator or any energy supplier. Being in a zone or DNO region does not mean you will be called for an event; that depends on your supplier.</p>
+    <p>Boundaries: NESO 12-zone DFS boundary file (February 2026) and NESO GB DNO Licence Areas (May 2024), simplified to about 20 to 30&nbsp;metres. Supported by National Energy SO Open Data. Postcode positions: <a href="https://postcodes.io" rel="noopener">postcodes.io</a> (contains OS, Royal Mail and ONS data &copy; Crown copyright and database right).</p>
+    <p>Your postcode is sent to postcodes.io to find its position. Nothing is stored by this page.</p>
+  </footer>
+</main>
+
+<script>
+/* Boundary geometry: [id, [polygon[ring "x0,y0,dx,dy,..."]]] in 1e-5 degree integers, delta-encoded. */
+const ZONE_DATA = /*__ZONES__*/[];
+const DNO_DATA = /*__DNO__*/[];
+const DNO_INFO = /*__DNO_INFO__*/{};
+
+const ZONE_AREAS = {
+  1: 'the north-west Highlands and the Scottish islands',
+  2: 'north-east Scotland and Argyll',
+  3: 'central and southern Scotland',
+  4: 'Cumbria and North East England',
+  5: 'North West England and North Wales',
+  6: 'Yorkshire and the Midlands, reaching into parts of the North West',
+  7: 'the Humber',
+  8: 'south and mid Wales',
+  9: 'South West England',
+  10: 'southern and central England',
+  11: 'East Anglia and the Lincolnshire coast',
+  12: 'London and the South East',
+};
+
+const BOUNDARY_WARN_KM = 0.5;   // warn when another area is this close
+const COAST_SNAP_KM = 1.5;      // accept the nearest area when just off the mapped coast
+
+// ---- decode geometry -------------------------------------------------------
+function decode(data) {
+  return data.map(([id, polys]) => {
+    let minx = 999, miny = 999, maxx = -999, maxy = -999;
+    const decoded = polys.map((poly) => poly.map((s) => {
+      const n = s.split(',');
+      const ring = new Array(n.length / 2);
+      let x = 0, y = 0;
+      for (let i = 0; i < n.length; i += 2) {
+        x += +n[i]; y += +n[i + 1];
+        const lon = x / 1e5, lat = y / 1e5;
+        if (lon < minx) minx = lon; if (lon > maxx) maxx = lon;
+        if (lat < miny) miny = lat; if (lat > maxy) maxy = lat;
+        ring[i / 2] = [lon, lat];
+      }
+      return ring;
+    }));
+    return { id, polys: decoded, bbox: [minx, miny, maxx, maxy] };
+  });
+}
+const LAYERS = { dfs: decode(ZONE_DATA), dno: decode(DNO_DATA) };
+
+// ---- geometry --------------------------------------------------------------
+function inRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function areasContaining(lon, lat, areas) {
+  const hits = [];
+  for (const z of areas) {
+    if (lon < z.bbox[0] || lon > z.bbox[2] || lat < z.bbox[1] || lat > z.bbox[3]) continue;
+    for (const poly of z.polys) {
+      if (inRing(lon, lat, poly[0])) {
+        let hole = false;
+        for (let h = 1; h < poly.length; h++) if (inRing(lon, lat, poly[h])) { hole = true; break; }
+        if (!hole) { hits.push(z.id); break; }
+      }
+    }
+  }
+  return hits;
+}
+// Distance in km from a point to each area's nearest edge (local flat-earth approximation).
+function distanceToAreasKm(lon, lat, areas) {
+  const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;
+  const out = {};
+  for (const z of areas) {
+    const pad = 0.5; // degrees; skip areas that are clearly far away
+    if (lon < z.bbox[0] - pad || lon > z.bbox[2] + pad || lat < z.bbox[1] - pad || lat > z.bbox[3] + pad) continue;
+    let best = Infinity;
+    for (const poly of z.polys) for (const ring of poly) {
+      for (let i = 0; i < ring.length - 1; i++) {
+        const ax = (ring[i][0] - lon) * kx, ay = (ring[i][1] - lat) * ky;
+        const bx = (ring[i + 1][0] - lon) * kx, by = (ring[i + 1][1] - lat) * ky;
+        const dx = bx - ax, dy = by - ay;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 === 0 ? 0 : -(ax * dx + ay * dy) / len2;
+        t = Math.max(0, Math.min(1, t));
+        const d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (d < best) best = d;
+      }
+    }
+    out[z.id] = best;
+  }
+  return out;
+}
+// -> { id, snapped, neighbour, neighbourKm } or { id: null }
+function locate(lon, lat, areas) {
+  const hits = areasContaining(lon, lat, areas);
+  const dist = distanceToAreasKm(lon, lat, areas);
+  let id = hits.length ? hits[0] : null;
+  let snapped = false;
+  if (id === null) {
+    let best = null;
+    for (const [k, d] of Object.entries(dist)) if (best === null || d < dist[best]) best = k;
+    if (best !== null && dist[best] <= COAST_SNAP_KM) { id = +best; snapped = true; }
+  }
+  if (id === null) return { id: null };
+  let neighbour = null;
+  for (const [k, d] of Object.entries(dist)) {
+    if (+k === id) continue;
+    if (neighbour === null || d < dist[neighbour]) neighbour = k;
+  }
+  return { id, snapped, neighbour: neighbour === null ? null : +neighbour, neighbourKm: neighbour === null ? Infinity : dist[neighbour] };
+}
+function metres(km) { return Math.max(10, Math.round(km * 100) * 10); }
+
+// ---- map drawing -----------------------------------------------------------
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const map = document.getElementById('map');
+const caption = document.getElementById('caption');
+const MAP_W = 520, MAP_PAD = 12, LABEL_PX = 15;
+const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+let gminx = 999, gmaxx = -999, gminy = 999, gmaxy = -999;
+for (const areas of Object.values(LAYERS)) for (const z of areas) {
+  gminx = Math.min(gminx, z.bbox[0]); gmaxx = Math.max(gmaxx, z.bbox[2]);
+  gminy = Math.min(gminy, merc(z.bbox[1])); gmaxy = Math.max(gmaxy, merc(z.bbox[3]));
+}
+const scale = (MAP_W - 2 * MAP_PAD) / ((gmaxx - gminx) * Math.PI / 180);
+const MAP_H = Math.round((gmaxy - gminy) * scale + 2 * MAP_PAD);
+const px = (lon) => ((lon - gminx) * Math.PI / 180) * scale + MAP_PAD;
+const py = (lat) => (gmaxy - merc(lat)) * scale + MAP_PAD;
+
+const groups = {}, labelGroups = {}, paths = { dfs: {}, dno: {} }, labels = { dfs: {}, dno: {} };
+function drawLayer(name) {
+  const g = document.createElementNS(SVG_NS, 'g');
+  const labelGroup = document.createElementNS(SVG_NS, 'g');
+  for (const z of LAYERS[name]) {
+    let d = '';
+    let bestArea = -1, cx = 0, cy = 0;
+    for (const poly of z.polys) {
+      for (const ring of poly) {
+        d += 'M' + ring.map((p) => px(p[0]).toFixed(1) + ',' + py(p[1]).toFixed(1)).join('L') + 'Z';
+      }
+      const r = poly[0]; // number goes at the centroid of the largest outer ring
+      let a = 0, sx = 0, sy = 0;
+      for (let i = 0; i < r.length - 1; i++) {
+        const x1 = px(r[i][0]), y1 = py(r[i][1]), x2 = px(r[i + 1][0]), y2 = py(r[i + 1][1]);
+        const cr = x1 * y2 - x2 * y1;
+        a += cr; sx += (x1 + x2) * cr; sy += (y1 + y2) * cr;
+      }
+      if (Math.abs(a) > bestArea) { bestArea = Math.abs(a); cx = sx / (3 * a); cy = sy / (3 * a); }
+    }
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill-rule', 'evenodd');
+    g.appendChild(path);
+    paths[name][z.id] = path;
+    const t = document.createElementNS(SVG_NS, 'text');
+    t.setAttribute('x', cx.toFixed(1));
+    t.setAttribute('y', cy.toFixed(1));
+    t.textContent = z.id;
+    if (name === 'dno' && DNO_INFO[z.id] && DNO_INFO[z.id].letter) {
+      const letter = document.createElementNS(SVG_NS, 'tspan');
+      letter.setAttribute('class', 'letter');
+      letter.textContent = ' ' + DNO_INFO[z.id].letter;
+      t.appendChild(letter);
+    }
+    labelGroup.appendChild(t);
+    labels[name][z.id] = t;
+  }
+  g.appendChild(labelGroup);
+  map.appendChild(g);
+  groups[name] = g;
+  labelGroups[name] = labelGroup;
+}
+drawLayer('dfs');
+drawLayer('dno');
+
+// Map marker: a teardrop pin whose tip sits on the postcode
+const pin = document.createElementNS(SVG_NS, 'g');
+pin.setAttribute('class', 'pin');
+pin.setAttribute('visibility', 'hidden');
+const pinBody = document.createElementNS(SVG_NS, 'path');
+pinBody.setAttribute('d', 'M0 0C-7 -10 -11 -15.5 -11 -23A11 11 0 1 1 11 -23C11 -15.5 7 -10 0 0Z');
+const pinDot = document.createElementNS(SVG_NS, 'circle');
+pinDot.setAttribute('cy', '-23');
+pinDot.setAttribute('r', '4.2');
+pin.append(pinBody, pinDot);
+map.appendChild(pin);
+let pinPos = null;
+
+// ---- zoom and pan ----------------------------------------------------------
+const MAX_ZOOM = 12;
+const view = { x: 0, y: 0, w: MAP_W, h: MAP_H };
+const zoomIn = document.getElementById('zoom-in');
+const zoomOut = document.getElementById('zoom-out');
+const zoomReset = document.getElementById('zoom-reset');
+function zoomLevel() { return MAP_W / view.w; }
+function applyView() {
+  view.w = Math.min(MAP_W, Math.max(MAP_W / MAX_ZOOM, view.w));
+  view.h = view.w * MAP_H / MAP_W;
+  view.x = Math.min(MAP_W - view.w, Math.max(0, view.x));
+  view.y = Math.min(MAP_H - view.h, Math.max(0, view.y));
+  map.setAttribute('viewBox', view.x.toFixed(2) + ' ' + view.y.toFixed(2) + ' ' + view.w.toFixed(2) + ' ' + view.h.toFixed(2));
+  const k = zoomLevel();
+  // numbers and the pin keep the same size on screen at every zoom level
+  for (const g of Object.values(labelGroups)) g.style.fontSize = (LABEL_PX / k).toFixed(2) + 'px';
+  if (pinPos) pin.setAttribute('transform', 'translate(' + pinPos[0].toFixed(1) + ',' + pinPos[1].toFixed(1) + ') scale(' + (1 / k).toFixed(4) + ')');
+  const zoomed = k > 1.01;
+  map.classList.toggle('zoomed', zoomed);
+  zoomReset.hidden = !zoomed;
+  zoomOut.disabled = !zoomed;
+  zoomIn.disabled = k >= MAX_ZOOM - 0.01;
+}
+function clientToMap(clientX, clientY) {
+  const r = map.getBoundingClientRect();
+  return [view.x + (clientX - r.left) / r.width * view.w, view.y + (clientY - r.top) / r.height * view.h];
+}
+// Zoom by a factor while keeping the map point (mx, my) where it is on screen.
+function zoomAt(mx, my, factor) {
+  const k1 = Math.min(MAX_ZOOM, Math.max(1, zoomLevel() * factor));
+  const w1 = MAP_W / k1, h1 = MAP_H / k1;
+  const rx = (mx - view.x) / view.w, ry = (my - view.y) / view.h;
+  view.x = mx - rx * w1; view.y = my - ry * h1; view.w = w1; view.h = h1;
+  applyView();
+}
+function zoomButton(factor) {
+  // zoom towards the pin when it is in view, otherwise the centre
+  const inView = pinPos && pinPos[0] >= view.x && pinPos[0] <= view.x + view.w && pinPos[1] >= view.y && pinPos[1] <= view.y + view.h;
+  if (inView) zoomAt(pinPos[0], pinPos[1], factor);
+  else zoomAt(view.x + view.w / 2, view.y + view.h / 2, factor);
+}
+function resetView() { view.x = 0; view.y = 0; view.w = MAP_W; view.h = MAP_H; applyView(); }
+zoomIn.addEventListener('click', () => zoomButton(1.8));
+zoomOut.addEventListener('click', () => zoomButton(1 / 1.8));
+zoomReset.addEventListener('click', resetView);
+map.addEventListener('dblclick', (e) => { const [mx, my] = clientToMap(e.clientX, e.clientY); zoomAt(mx, my, 2); });
+map.addEventListener('wheel', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return; // a plain scroll still scrolls the page; pinch on a trackpad arrives with ctrlKey
+  e.preventDefault();
+  const [mx, my] = clientToMap(e.clientX, e.clientY);
+  zoomAt(mx, my, Math.exp(-e.deltaY * 0.01));
+}, { passive: false });
+
+const pointers = new Map();
+let pinch = null, pan = null;
+function pinchState() {
+  const [a, b] = Array.from(pointers.values());
+  return { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2 };
+}
+map.addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) {
+    const s = pinchState();
+    const [mx, my] = clientToMap(s.cx, s.cy);
+    pinch = { dist: s.dist, k0: zoomLevel(), mx, my };
+    pan = null;
+  } else if (pointers.size === 1 && zoomLevel() > 1.01) {
+    pan = { cx: e.clientX, cy: e.clientY, x: view.x, y: view.y };
+    try { map.setPointerCapture(e.pointerId); } catch (err) { /* capture is a nicety, not a requirement */ }
+    map.classList.add('dragging');
+  }
+});
+map.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pointers.size === 2) {
+    const s = pinchState();
+    if (pinch.dist > 0) zoomAt(pinch.mx, pinch.my, (pinch.k0 * s.dist / pinch.dist) / zoomLevel());
+  } else if (pan) {
+    const r = map.getBoundingClientRect();
+    view.x = pan.x - (e.clientX - pan.cx) / r.width * view.w;
+    view.y = pan.y - (e.clientY - pan.cy) / r.height * view.h;
+    applyView();
+  }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) { pan = null; map.classList.remove('dragging'); }
+}
+map.addEventListener('pointerup', endPointer);
+map.addEventListener('pointercancel', endPointer);
+
+// ---- layers and highlight --------------------------------------------------
+const found = { dfs: null, dno: null };
+let activeLayer = 'dfs';
+function dnoName(id) { const i = DNO_INFO[id]; return i ? i.area + ' (' + i.short + ')' : ''; }
+function dnoRef(id) { const i = DNO_INFO[id]; return i && i.letter ? id + ' (' + i.letter + ')' : String(id); }
+function refreshMap() {
+  for (const name of Object.keys(groups)) groups[name].setAttribute('display', name === activeLayer ? 'inline' : 'none');
+  document.getElementById('layer-dfs').setAttribute('aria-pressed', String(activeLayer === 'dfs'));
+  document.getElementById('layer-dno').setAttribute('aria-pressed', String(activeLayer === 'dno'));
+  for (const id of Object.keys(paths.dfs)) {
+    paths.dfs[id].classList.toggle('hit', +id === found.dfs);
+    labels.dfs[id].classList.toggle('hit', +id === found.dfs);
+  }
+  for (const id of Object.keys(paths.dno)) {
+    paths.dno[id].classList.toggle('hit-dno', +id === found.dno);
+    labels.dno[id].classList.toggle('hit', +id === found.dno);
+  }
+  let text;
+  if (activeLayer === 'dfs') {
+    text = found.dfs ? 'Highlighted: DFS zone ' + found.dfs + '.' : 'The 12 zones NESO uses to buy demand flexibility.';
+  } else {
+    text = found.dno ? 'Highlighted: DNO region ' + dnoRef(found.dno) + ', ' + dnoName(found.dno) + '.' : 'The 14 DNO regions (local electricity networks), numbered 10 to 23 and lettered A to P.';
+  }
+  caption.textContent = text;
+  map.setAttribute('aria-label', 'Map of Great Britain. ' + text);
+}
+function setLayer(name) { activeLayer = name; refreshMap(); }
+document.getElementById('layer-dfs').addEventListener('click', () => setLayer('dfs'));
+document.getElementById('layer-dno').addEventListener('click', () => setLayer('dno'));
+function setPin(lon, lat) {
+  if (lon === null) { pinPos = null; pin.setAttribute('visibility', 'hidden'); return; }
+  pinPos = [px(lon), py(lat)];
+  pin.setAttribute('visibility', 'visible');
+}
+resetView();
+refreshMap();
+
+// ---- lookup ----------------------------------------------------------------
+const FULL_RE = /^[A-Z]{1,2}[0-9][0-9A-Z]?[0-9][A-Z]{2}$/;
+const OUT_RE = /^[A-Z]{1,2}[0-9][0-9A-Z]?$/;
+const out = document.getElementById('out');
+const form = document.getElementById('form');
+const input = document.getElementById('pc');
+const go = document.getElementById('go');
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function badge(label, number, sub) {
+  const b = el('div', 'badge');
+  b.append(el('small', '', label), el('strong', '', String(number)));
+  if (sub) b.append(el('span', '', sub));
+  return b;
+}
+function showError(msg) {
+  out.replaceChildren(el('p', 'error', msg));
+  out.hidden = false;
+  found.dfs = null; found.dno = null;
+  setPin(null, null);
+  activeLayer = 'dfs';
+  resetView();
+  refreshMap();
+}
+function pretty(pc) { return FULL_RE.test(pc) ? pc.slice(0, -3) + ' ' + pc.slice(-3) : pc; }
+
+async function lookup(raw) {
+  const pc = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const isFull = FULL_RE.test(pc);
+  const isOut = !isFull && OUT_RE.test(pc);
+  if (!isFull && !isOut) {
+    showError('That does not look like a UK postcode. Try something like M1 1AE, or just the first half, such as M1.');
+    return;
+  }
+  go.disabled = true;
+  go.textContent = 'Finding…';
+  try {
+    const url = 'https://api.postcodes.io/' + (isFull ? 'postcodes/' : 'outcodes/') + encodeURIComponent(pc);
+    const resp = await fetch(url);
+    if (resp.status === 404) {
+      showError('We could not find ' + pretty(pc) + '. Check it for typos; very new or retired postcodes may be missing.');
+      return;
+    }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const r = (await resp.json()).result;
+    const countries = [].concat(r.country || []);
+    if (r.longitude === null || r.latitude === null) {
+      showError(pretty(pc) + ' has no map position on record (this is usual for the Channel Islands and the Isle of Man), and DFS zones cover Great Britain only.');
+      return;
+    }
+    const dfs = locate(r.longitude, r.latitude, LAYERS.dfs);
+    if (dfs.id === null) {
+      showError(countries.includes('Northern Ireland')
+        ? pretty(pc) + ' is in Northern Ireland. NESO\'s DFS zones cover Great Britain only.'
+        : pretty(pc) + ' is outside the 12 DFS zones, which cover Great Britain only.');
+      return;
+    }
+    const dno = locate(r.longitude, r.latitude, LAYERS.dno);
+
+    const place = isFull
+      ? [r.admin_district, r.region || r.country].filter(Boolean).join(', ')
+      : [].concat(r.admin_district || []).slice(0, 2).join(', ');
+    const nodes = [];
+
+    const dfsRow = el('div', 'result');
+    const dfsText = el('div');
+    dfsText.append(el('h2', '', pretty(pc) + ' is in DFS zone ' + dfs.id));
+    if (place) dfsText.append(el('p', '', place));
+    dfsText.append(el('p', 'covers', 'Zone ' + dfs.id + ' broadly covers ' + ZONE_AREAS[dfs.id] + '.'));
+    dfsRow.append(badge('DFS', dfs.id), dfsText);
+    nodes.push(dfsRow);
+
+    if (dno.id !== null && DNO_INFO[dno.id]) {
+      const info = DNO_INFO[dno.id];
+      const dnoRow = el('div', 'result');
+      const dnoText = el('div');
+      dnoText.append(
+        el('h2', '', 'DNO region ' + dnoRef(dno.id) + ': ' + info.area),
+        el('p', '', 'Run by ' + info.dno + ' (' + info.short + ').'));
+      const show = el('button', 'linkish', 'Show DNO regions on the map');
+      show.type = 'button';
+      show.addEventListener('click', () => {
+        setLayer('dno');
+        document.getElementById('mapcard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      });
+      dnoText.append(show);
+      dnoRow.append(badge('DNO', dno.id, info.letter ? 'Region ' + info.letter : ''), dnoText);
+      nodes.push(dnoRow);
+    }
+
+    if (isOut) {
+      nodes.push(el('p', 'note', 'Approximate: this uses the centre of the ' + pc + ' district. Districts can straddle a boundary, so enter the full postcode to be sure.'));
+    } else {
+      const close = [];
+      if (dfs.neighbourKm <= BOUNDARY_WARN_KM) close.push('about ' + metres(dfs.neighbourKm) + ' m from DFS zone ' + dfs.neighbour);
+      if (dno.id !== null && dno.neighbourKm <= BOUNDARY_WARN_KM && DNO_INFO[dno.neighbour]) close.push('about ' + metres(dno.neighbourKm) + ' m from DNO region ' + dnoRef(dno.neighbour) + ', ' + DNO_INFO[dno.neighbour].area);
+      if (close.length) {
+        nodes.push(el('p', 'note', 'Close call: this postcode is ' + close.join(' and ') + '. Postcode positions are approximate, so your home could be on either side. Your supplier can confirm.'));
+      } else if (dfs.snapped) {
+        nodes.push(el('p', 'note', 'This postcode sits just off the mapped coastline, so this is the nearest zone.'));
+      }
+    }
+
+    out.replaceChildren(...nodes);
+    out.hidden = false;
+    found.dfs = dfs.id;
+    found.dno = dno.id;
+    setPin(r.longitude, r.latitude);
+    activeLayer = 'dfs'; // every search starts on the DFS map, at full view
+    resetView();
+    refreshMap();
+  } catch (e) {
+    showError('The postcode lookup service did not respond. Check your connection and try again in a moment.');
+  } finally {
+    go.disabled = false;
+    go.textContent = 'Find zone';
+  }
+}
+
+form.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  lookup(input.value);
+});
+</script>
+</body>
+</html>
